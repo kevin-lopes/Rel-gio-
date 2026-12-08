@@ -189,11 +189,13 @@ let ch=null,dev=null,enviando=false;
 const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
 function log(m){const t=new Date().toLocaleTimeString();$('log').textContent+=`[${t}] ${m}\n`;$('log').scrollTop=1e9}
 const esperar=ms=>new Promise(r=>setTimeout(r,ms));
+async function escrever(b){if(ch.writeValueWithResponse)await ch.writeValueWithResponse(b);else await ch.writeValue(b)}
 async function enviar(b){
   if(!ch){log('não conectado');return false}
   try{
-    if(ch.writeValueWithResponse)await ch.writeValueWithResponse(b);else await ch.writeValue(b);
-    log('enviado '+hex(b));return true;
+    // o relógio só aceita blocos de 20 bytes nessa conexão: manda em pedaços seguidos
+    for(let i=0;i<b.length;i+=20)await escrever(b.slice(i,i+20));
+    log('enviado '+hex(b)+(b.length>20?' ('+Math.ceil(b.length/20)+' partes)':''));return true;
   }catch(e){log('erro ao enviar: '+errTxt(e));return false}
 }
 function ui(on){
