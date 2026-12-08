@@ -232,10 +232,16 @@ async function conectar(){
       try{const l=await s.getPrimaryServices();log('serviços vistos: '+l.map(x=>x.uuid.slice(4,8)).join(', '));}catch(x){log('listar serviços falhou: '+errTxt(x))}
       throw e;
     }
+    etapa='listar características';
+    const cs=await sv.getCharacteristics();
+    log('características: '+cs.map(c=>c.uuid).join(', '));
+    const acha=k=>cs.find(c=>c.uuid.toLowerCase().includes(k));
     etapa='achar característica FF02';
-    ch=await sv.getCharacteristic(W);
+    ch=acha('ff02');
+    if(!ch)throw new Error('FF02 não encontrada');
+    log('escrita: '+ch.uuid);
     etapa='ligar notificações';
-    try{const n=await sv.getCharacteristic(N);await n.startNotifications();
+    try{const n=acha('ff03');if(!n)throw new Error('FF03 não encontrada');await n.startNotifications();
       n.addEventListener('characteristicvaluechanged',e=>log('relógio: '+hex(new Uint8Array(e.target.value.buffer))));
     }catch(e){log('sem notificações: '+errTxt(e))}
     ui(true);log('pronto');
