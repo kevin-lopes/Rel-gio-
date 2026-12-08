@@ -194,27 +194,52 @@ async function enviar(b){
   try{
     if(ch.writeValueWithResponse)await ch.writeValueWithResponse(b);else await ch.writeValue(b);
     log('enviado '+hex(b));return true;
-  }catch(e){log('erro: '+e.message);return false}
+  }catch(e){log('erro ao enviar: '+errTxt(e));return false}
 }
 function ui(on){
   document.querySelectorAll('#bt,#bm,#bf,#bs,.q').forEach(b=>b.disabled=!on);
   $('st').textContent=on?'conectado':'desconectado';$('st').style.color=on?'var(--ok)':'var(--er)';
 }
+function errTxt(e){
+  if(e===undefined||e===null)return 'sem detalhe (erro vazio)';
+  if(typeof e==='string')return e;
+  let o=[];if(e.name)o.push(e.name);if(e.message)o.push(e.message);if(e.code!==undefined)o.push('code '+e.code);
+  if(!o.length){try{o.push(JSON.stringify(e))}catch(x){o.push(String(e))}}
+  return o.join(' | ');
+}
 async function conectar(){
   if(!navigator.bluetooth)return log('Este navegador não tem Bluetooth. Use o Bluefy.');
   const SVC='000001ff-3c17-d293-8e48-14fe2e4da212',W='0000ff02-3c17-d293-8e48-14fe2e4da212',N='0000ff03-3c17-d293-8e48-14fe2e4da212';
+  let etapa='escolher dispositivo';
   try{
     log('escolha o HT33 na lista...');
     dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[SVC]});
     dev.addEventListener('gattserverdisconnected',()=>{ch=null;ui(false);log('desconectou')});
-    log('conectando a '+(dev.name||'?')+'...');
-    const s=await dev.gatt.connect(),sv=await s.getPrimaryService(SVC);
+    log('escolhido: '+(dev.name||'?'));
+    let s=null;
+    for(let t=1;t<=3&&!s;t++){
+      etapa='conectar (tentativa '+t+')';
+      try{log(etapa+'...');s=await dev.gatt.connect()}
+      catch(e){log('falhou: '+errTxt(e));s=null;if(t<3)await esperar(1500)}
+    }
+    if(!s)throw new Error('não consegui abrir a conexão com o relógio');
+    etapa='achar serviço FF';
+    log(etapa+'...');
+    let sv;
+    try{sv=await s.getPrimaryService(SVC)}
+    catch(e){
+      log('serviço direto falhou: '+errTxt(e));
+      try{const l=await s.getPrimaryServices();log('serviços vistos: '+l.map(x=>x.uuid.slice(4,8)).join(', '));}catch(x){log('listar serviços falhou: '+errTxt(x))}
+      throw e;
+    }
+    etapa='achar característica FF02';
     ch=await sv.getCharacteristic(W);
+    etapa='ligar notificações';
     try{const n=await sv.getCharacteristic(N);await n.startNotifications();
       n.addEventListener('characteristicvaluechanged',e=>log('relógio: '+hex(new Uint8Array(e.target.value.buffer))));
-    }catch(e){log('sem notificações: '+e.message)}
+    }catch(e){log('sem notificações: '+errTxt(e))}
     ui(true);log('pronto');
-  }catch(e){log('erro: '+e.message)}
+  }catch(e){log('erro em "'+etapa+'": '+errTxt(e))}
 }
 function lerTreino(){return{esporte:$('sp').value,dist:$('ds').value,tempo:$('tm').value,fc:$('fc').value,kcal:$('kc').value,meta:$('mt').value}}
 function prevTreino(){$('pv-t').textContent=cartaoTreino(lerTreino())||'Preencha os campos.'}
